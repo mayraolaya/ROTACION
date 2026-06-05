@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Rotación - People Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-slate-100 font-sans text-gray-800">
+
+    <div class="container mx-auto p-6">
+        
+        <!-- HEADER -->
+        <header class="mb-8 flex flex-col md:flex-row justify-between items-center bg-white p-6 rounded-xl shadow-md border border-gray-200">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">📊 Dashboard de Rotación de Personal</h1>
+                <p class="text-sm text-gray-600 mt-2">Análisis en tiempo real de indicadores clave de RH</p>
+            </div>
+            <div class="mt-4 md:mt-0">
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Cargar Excel:</label>
+                <input type="file" id="excel-file" accept=".xlsx, .xls" class="block w-full text-sm text-slate-500
+                  file:mr-4 file:py-2 file:px-4
+                  file:rounded-full file:border-0
+                  file:text-sm file:font-semibold
+                  file:bg-indigo-600 file:text-white
+                  hover:file:bg-indigo-700 cursor-pointer"/>
+            </div>
+        </header>
+
+        <!-- ALERT -->
+        <div id="upload-alert" class="bg-blue-50 border-l-4 border-blue-500 p-4 mb-8 rounded-r-lg">
+            <p class="text-blue-700 font-medium">⚠️ Por favor, carga el archivo Excel con datos de personal para actualizar los indicadores.</p>
+        </div>
+
+        <!-- KPI CARDS - INDICADORES PRINCIPALES -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            
+            <!-- KPI 1: TASA DE ROTACIÓN -->
+            <div class="bg-white p-6 rounded-xl shadow-md border-l-4 border-red-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Tasa de Rotación General</h3>
+                        <p id="kpi-rotacion" class="text-4xl font-bold text-red-600 mt-3">0%</p>
+                        <p class="text-xs text-gray-400 mt-1">Colaboradores cesados / Total</p>
+                    </div>
+                    <span class="text-5xl opacity-20">📉</span>
+                </div>
+                <div id="rotacion-status" class="mt-4 p-3 bg-red-50 rounded-lg">
+                    <p class="text-xs text-red-700 font-semibold">Estado: <span id="rotacion-alert">--</span></p>
+                </div>
+            </div>
+
+            <!-- KPI 2: CESES EN PRIMEROS 30 DÍAS -->
+            <div class="bg-white p-6 rounded-xl shadow-md border-l-4 border-orange-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Ceses en Primeros 30 Días</h3>
+                        <p id="kpi-30dias" class="text-4xl font-bold text-orange-600 mt-3">0%</p>
+                        <p class="text-xs text-gray-400 mt-1">% de bajas totales en mes 1</p>
+                    </div>
+                    <span class="text-5xl opacity-20">⚠️</span>
+                </div>
+                <div id="dias30-status" class="mt-4 p-3 bg-orange-50 rounded-lg">
+                    <p class="text-xs text-orange-700 font-semibold">Crítico: <span id="dias30-alert">--</span></p>
+                </div>
+            </div>
+
+            <!-- KPI 3: MOTIVO PRINCIPAL -->
+            <div class="bg-white p-6 rounded-xl shadow-md border-l-4 border-amber-500">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Principal Motivo de Cese</h3>
+                        <p id="kpi-motivo" class="text-2xl font-bold text-amber-600 mt-3">--</p>
+                        <p id="kpi-motivo-pct" class="text-xs text-gray-400 mt-1">-- % de los ceses</p>
+                    </div>
+                    <span class="text-5xl opacity-20">🎯</span>
+                </div>
+                <div id="motivo-status" class="mt-4 p-3 bg-amber-50 rounded-lg">
+                    <p class="text-xs text-amber-700 font-semibold">Causa raíz: <span id="motivo-raiz">--</span></p>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- GRÁFICOS PRINCIPALES -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            
+            <!-- GRÁFICO 1: PERMANENCIA DE BAJAS -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-gray-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Distribución de Bajas por Permanencia</h3>
+                <p class="text-xs text-gray-500 mb-3">Análisis crítico: ¿Cuándo se van?</p>
+                <div class="relative h-72">
+                    <canvas id="chartPermanencia"></canvas>
+                </div>
+            </div>
+
+            <!-- GRÁFICO 2: MOTIVOS DE CESE -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-gray-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Causas de Cese - Clasificación</h3>
+                <p class="text-xs text-gray-500 mb-3">¿Por qué se van los colaboradores?</p>
+                <div class="relative h-72">
+                    <canvas id="chartMotivos"></canvas>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- GRÁFICOS SECUNDARIOS -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+            <!-- GRÁFICO 3: ROTACIÓN POR SEXO -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-gray-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Rotación por Sexo</h3>
+                <p class="text-xs text-gray-500 mb-3">Disparidades detectadas</p>
+                <div class="relative h-64">
+                    <canvas id="chartSexo"></canvas>
+                </div>
+            </div>
+
+            <!-- GRÁFICO 4: ROTACIÓN POR ZONA -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-gray-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Rotación por Zona</h3>
+                <p class="text-xs text-gray-500 mb-3">Zonas críticas identificadas</p>
+                <div class="relative h-64">
+                    <canvas id="chartZona"></canvas>
+                </div>
+            </div>
+
+            <!-- GRÁFICO 5: ROTACIÓN POR EDAD -->
+            <div class="bg-white p-6 rounded-xl shadow-md border border-gray-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Rotación por Rango de Edad</h3>
+                <p class="text-xs text-gray-500 mb-3">Análisis demográfico</p>
+                <div class="relative h-64">
+                    <canvas id="chartEdad"></canvas>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- TABLA DE RESUMEN -->
+        <div class="mt-8 bg-white p-6 rounded-xl shadow-md border border-gray-200">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Resumen de Métricas</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 border-b-2 border-gray-200">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-semibold text-slate-700">Métrica</th>
+                            <th class="px-4 py-3 text-right font-semibold text-slate-700">Valor</th>
+                            <th class="px-4 py-3 text-left font-semibold text-slate-700">Interpretación</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-resumen">
+                        <tr>
+                            <td colspan="3" class="px-4 py-8 text-center text-gray-500">Cargando datos...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let charts = {};
+
+        document.getElementById('excel-file').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                    
+                    if(jsonData.length > 0) {
+                        document.getElementById('upload-alert').classList.add('hidden');
+                        procesarDatos(jsonData);
+                    } else {
+                        alert("El archivo está vacío.");
+                    }
+                } catch(error) {
+                    alert("Error al leer el archivo: " + error.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function procesarDatos(data) {
+            // CÁLCULOS DE INDICADORES
+            let totalPersonal = data.length;
+            let totalCesados = 0;
+            let ceses30dias = 0;
+            
+            // Contadores por categorías
+            let motivosRaw = {};
+            let motivosClasificados = {};
+            let sexoRotacion = {};
+            let zonaRotacion = {};
+            let edadRotacion = {};
+            let permanenciaConteo = {};
+
+            data.forEach(row => {
+                // Verificar estado
+                let estado = (row['ESTADO'] || '').toUpperCase();
+                let esCesado = estado === 'CESADO';
+                
+                if(esCesado) {
+                    totalCesados++;
+                    
+                    // Contar por permanencia (primeros 30 días)
+                    let permanencia = (row['PERMANENCIA'] || 'DESCONOCIDO').toString();
+                    permanenciaConteo[permanencia] = (permanenciaConteo[permanencia] || 0) + 1;
+                    
+                    if(permanencia.toLowerCase().includes('menos de 1 mes')) {
+                        ceses30dias++;
+                    }
+                    
+                    // Contar motivos de cese
+                    let motivo = (row['MOTIVO REAL DE CESE'] || 'SIN REGISTRO').toString();
+                    motivosRaw[motivo] = (motivosRaw[motivo] || 0) + 1;
+                }
+                
+                // Rotación por SEXO
+                let sexo = (row['SEXO'] || 'DESCONOCIDO').toString().trim();
+                if(!sexoRotacion[sexo]) {
+                    sexoRotacion[sexo] = { total: 0, cesados: 0 };
+                }
+                sexoRotacion[sexo].total++;
+                if(esCesado) sexoRotacion[sexo].cesados++;
+                
+                // Rotación por ZONA
+                let zona = (row['ZONA'] || 'DESCONOCIDO').toString().trim();
+                if(!zonaRotacion[zona]) {
+                    zonaRotacion[zona] = { total: 0, cesados: 0 };
+                }
+                zonaRotacion[zona].total++;
+                if(esCesado) zonaRotacion[zona].cesados++;
+                
+                // Rotación por EDAD
+                let edad = parseFloat(row['EDAD']) || 0;
+                let rangoEdad = obtenerRangoEdad(edad);
+                if(!edadRotacion[rangoEdad]) {
+                    edadRotacion[rangoEdad] = { total: 0, cesados: 0 };
+                }
+                edadRotacion[rangoEdad].total++;
+                if(esCesado) edadRotacion[rangoEdad].cesados++;
+            });
+
+            // Clasificar motivos
+            Object.entries(motivosRaw).forEach(([motivo, count]) => {
+                let categoria = clasificarMotivo(motivo);
+                motivosClasificados[categoria] = (motivosClasificados[categoria] || 0) + count;
+            });
+
+            // CÁLCULOS KPIs
+            let tasaRotacion = totalPersonal > 0 ? ((totalCesados / totalPersonal) * 100).toFixed(1) : 0;
+            let pct30dias = totalCesados > 0 ? ((ceses30dias / totalCesados) * 100).toFixed(1) : 0;
+            
+            // Motivo principal
+            let motivoPrincipal = Object.entries(motivosClasificados).reduce((a, b) => 
+                b[1] > a[1] ? b : a, ['--', 0]
+            );
+            let motivoPct = totalCesados > 0 ? ((motivoPrincipal[1] / totalCesados) * 100).toFixed(1) : 0;
+
+            // ACTUALIZAR KPIs
+            document.getElementById('kpi-rotacion').textContent = `${tasaRotacion}%`;
+            document.getElementById('kpi-30dias').textContent = `${pct30dias}%`;
+            document.getElementById('kpi-motivo').textContent = formatearMotivo(motivoPrincipal[0]);
+            document.getElementById('kpi-motivo-pct').textContent = `${motivoPct}% de los ceses`;
+
+            // Alertas
+            document.getElementById('rotacion-alert').textContent = 
+                tasaRotacion > 10 ? `CRÍTICA (${tasaRotacion}%)` : `Normal (${tasaRotacion}%)`;
+            document.getElementById('dias30-alert').textContent = 
+                pct30dias > 50 ? `${pct30dias}% - FALLA SISTÉMICA` : `${pct30dias}%`;
+            document.getElementById('motivo-raiz').textContent = 
+                motivoPrincipal[0].includes('ABANDONO') ? 
+                'Expectativas no alineadas / Inducción deficiente' : 
+                'Diversos';
+
+            // GENERAR GRÁFICOS
+            generarGraficos(permanenciaConteo, motivosClasificados, sexoRotacion, zonaRotacion, edadRotacion);
+            
+            // GENERAR TABLA
+            generarTablaResumen(totalPersonal, totalCesados, tasaRotacion, pct30dias, motivoPrincipal, motivoPct);
+        }
+
+        function obtenerRangoEdad(edad) {
+            if(edad <= 25) return "18-25";
+            if(edad <= 30) return "26-30";
+            if(edad <= 35) return "31-35";
+            if(edad <= 40) return "36-40";
+            return "40+";
+        }
+
+        function clasificarMotivo(motivo) {
+            let m = motivo.toUpperCase();
+            if(m.includes('ABANDONO')) return 'ABANDONO LABORAL';
+            if(m.includes('PERSONAL') || m.includes('FAMILIAR') || m.includes('VIAJE') || m.includes('SALUD')) 
+                return 'MOTIVOS PERSONALES';
+            if(m.includes('FALTA GRAVE') || m.includes('BAJO RENDIMIENTO') || m.includes('TARDANZA'))
+                return 'RENDIMIENTO/DISCIPLINA';
+            return 'OTROS';
+        }
+
+        function formatearMotivo(motivo) {
+            return motivo.charAt(0) + motivo.slice(1).toLowerCase();
+        }
+
+        function generarGraficos(permanencia, motivos, sexo, zona, edad) {
+            // Destruir gráficos anteriores
+            Object.values(charts).forEach(chart => chart && chart.destroy());
+
+            const colores = {
+                danger: '#ef4444',
+                warning: '#f97316',
+                success: '#10b981',
+                info: '#3b82f6',
+                secondary: '#8b5cf6'
+            };
+
+            // GRÁFICO 1: Permanencia
+            const ctx1 = document.getElementById('chartPermanencia').getContext('2d');
+            charts.permanencia = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(permanencia),
+                    datasets: [{
+                        data: Object.values(permanencia),
+                        backgroundColor: ['#ef4444', '#fb923c', '#fbbf24', '#34d399'],
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // GRÁFICO 2: Motivos
+            const ctx2 = document.getElementById('chartMotivos').getContext('2d');
+            charts.motivos = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(motivos),
+                    datasets: [{
+                        label: 'Cantidad de Ceses',
+                        data: Object.values(motivos),
+                        backgroundColor: [colores.danger, colores.warning, colores.secondary, colores.info],
+                        borderRadius: 8,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    scales: { x: { beginAtZero: true } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // GRÁFICO 3: Sexo
+            const ctx3 = document.getElementById('chartSexo').getContext('2d');
+            const sexoLabels = Object.keys(sexo);
+            const sexoTasas = sexoLabels.map(s => sexo[s].total > 0 ? 
+                ((sexo[s].cesados / sexo[s].total) * 100).toFixed(1) : 0);
+            
+            charts.sexo = new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: sexoLabels,
+                    datasets: [{
+                        label: 'Tasa de Rotación %',
+                        data: sexoTasas,
+                        backgroundColor: colores.danger,
+                        borderRadius: 8,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // GRÁFICO 4: Zona
+            const ctx4 = document.getElementById('chartZona').getContext('2d');
+            const zonaLabels = Object.keys(zona);
+            const zonaTasas = zonaLabels.map(z => zona[z].total > 0 ? 
+                ((zona[z].cesados / zona[z].total) * 100).toFixed(1) : 0);
+            
+            charts.zona = new Chart(ctx4, {
+                type: 'bar',
+                data: {
+                    labels: zonaLabels,
+                    datasets: [{
+                        label: 'Tasa de Rotación %',
+                        data: zonaTasas,
+                        backgroundColor: colores.warning,
+                        borderRadius: 8,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // GRÁFICO 5: Edad
+            const ctx5 = document.getElementById('chartEdad').getContext('2d');
+            const edadLabels = ['18-25', '26-30', '31-35', '36-40', '40+'].filter(r => edad[r]);
+            const edadTasas = edadLabels.map(e => edad[e].total > 0 ? 
+                ((edad[e].cesados / edad[e].total) * 100).toFixed(1) : 0);
+            
+            charts.edad = new Chart(ctx5, {
+                type: 'bar',
+                data: {
+                    labels: edadLabels,
+                    datasets: [{
+                        label: 'Tasa de Rotación %',
+                        data: edadTasas,
+                        backgroundColor: colores.secondary,
+                        borderRadius: 8,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, max: 100 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function generarTablaResumen(total, cesados, tasaRot, pct30, motivo, motivoPct) {
+            const html = `
+                <tr class="border-b border-gray-100 hover:bg-slate-50">
+                    <td class="px-4 py-3 font-semibold text-slate-700">Total de Personal</td>
+                    <td class="px-4 py-3 text-right font-bold text-slate-800">${total}</td>
+                    <td class="px-4 py-3 text-gray-600">Colaboradores al inicio del período</td>
+                </tr>
+                <tr class="border-b border-gray-100 hover:bg-slate-50">
+                    <td class="px-4 py-3 font-semibold text-slate-700">Total Cesados</td>
+                    <td class="px-4 py-3 text-right font-bold text-red-600">${cesados}</td>
+                    <td class="px-4 py-3 text-gray-600">Bajas totales registradas</td>
+                </tr>
+                <tr class="border-b border-gray-100 hover:bg-slate-50 bg-red-50">
+                    <td class="px-4 py-3 font-semibold text-red-700">Tasa de Rotación</td>
+                    <td class="px-4 py-3 text-right font-bold text-red-600">${tasaRot}%</td>
+                    <td class="px-4 py-3 text-red-700 font-semibold">${tasaRot > 10 ? '⚠️ CRÍTICA' : '✓ Normal'}</td>
+                </tr>
+                <tr class="border-b border-gray-100 hover:bg-slate-50 bg-orange-50">
+                    <td class="px-4 py-3 font-semibold text-orange-700">Ceses en Primeros 30 Días</td>
+                    <td class="px-4 py-3 text-right font-bold text-orange-600">${pct30}%</td>
+                    <td class="px-4 py-3 text-orange-700 font-semibold">${pct30 > 50 ? '🚨 FALLA SISTÉMICA' : '⚠️ Evaluable'}</td>
+                </tr>
+                <tr class="border-b border-gray-100 hover:bg-slate-50 bg-amber-50">
+                    <td class="px-4 py-3 font-semibold text-amber-700">Motivo Principal</td>
+                    <td class="px-4 py-3 text-right font-bold text-amber-600">${formatearMotivo(motivo[0])} (${motivoPct}%)</td>
+                    <td class="px-4 py-3 text-amber-700 font-semibold">Raíz del problema</td>
+                </tr>
+            `;
+            document.getElementById('tabla-resumen').innerHTML = html;
+        }
+    </script>
+
+</body>
+</html>
